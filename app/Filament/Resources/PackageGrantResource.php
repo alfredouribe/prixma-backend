@@ -41,10 +41,20 @@ class PackageGrantResource extends Resource
      * admin para "otorgado por". `package` (la relación viva, nullable) no
      * se carga porque la tabla nunca la usa — todo lo mostrado viene del
      * snapshot (package_name/grant_type/grant_value).
+     *
+     * `user` se carga con `withTrashed()` explícito: este recurso es un log
+     * histórico inmutable (ver docblock de la clase) y debe seguir mostrando
+     * la fila aunque el usuario ya haya eliminado su cuenta (soft-delete vía
+     * `User::class` → `SoftDeletes`) — sin esto, `$record->user` resuelve a
+     * `null` (el scope global de soft-delete excluye la fila incluso al
+     * cargar esta relación belongsTo) y revienta la columna "Usuario".
      */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with(['user.profile', 'admin']);
+        return parent::getEloquentQuery()->with([
+            'user' => fn (Builder $q) => $q->withTrashed()->with('profile'),
+            'admin',
+        ]);
     }
 
     // Log inmutable — nunca se crea/edita a mano desde el panel, solo se
@@ -60,8 +70,9 @@ class PackageGrantResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('user.profile.display_name')
                     ->label('Usuario')
-                    ->getStateUsing(fn (PackageGrant $record): string => $record->user->profile?->display_name
-                        ?? $record->user->email)
+                    ->getStateUsing(fn (PackageGrant $record): string => $record->user?->profile?->display_name
+                        ?? $record->user?->email
+                        ?? 'Usuario eliminado')
                     ->searchable(query: function (Builder $query, string $search): Builder {
                         return $query->whereHas('user', function (Builder $q) use ($search) {
                             $q->where('email', 'like', "%{$search}%")

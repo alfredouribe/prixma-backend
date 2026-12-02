@@ -145,6 +145,22 @@ it('la fila muestra el label del tipo, la cantidad con unidad y "Sistema" sin ad
         ->assertSee('Sistema');
 });
 
+it('la fila sigue mostrando el usuario (soft-eliminado) sin reventar la tabla', function () {
+    $user = User::factory()->withCompletedOnboarding()->has(Profile::factory())->create();
+    $user->profile->update(['display_name' => 'Usuario Eliminado Único']);
+    $grant = createGrantForUser($user, ['package_name' => 'Paquete De Usuario Eliminado Único']);
+
+    $user->delete(); // soft-delete — users usa SoftDeletes
+
+    $this->actingAs($this->admin, 'admin');
+
+    Livewire::test(ListPackageGrants::class)
+        ->assertSuccessful()
+        ->assertCanSeeTableRecords([$grant])
+        ->assertSee('Paquete De Usuario Eliminado Único')
+        ->assertSee('Usuario Eliminado Único');
+});
+
 it('la fila muestra el nombre del admin que otorgó el paquete', function () {
     $user = User::factory()->withCompletedOnboarding()->has(Profile::factory())->create();
     $admin = Admin::factory()->create(['name' => 'Staff Reportado Único']);
